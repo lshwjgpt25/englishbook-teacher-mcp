@@ -5,8 +5,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-pub const MAX_PAGE: u16 = 300;
-pub const MAX_LIST_LIMIT: usize = 50;
+pub const MAX_PAGE: u16 = 1_000;
+pub const MAX_LIST_LIMIT: usize = 200;
+pub const DEFAULT_LIST_LIMIT: usize = 20;
+pub const MAX_KEYWORD_LENGTH: usize = 1_000;
+const MAX_ANNOTATION_TEXT_LENGTH: usize = 16_000;
+const MAX_HIGHLIGHT_RECTS: usize = 1_000;
+const MAX_FREEHAND_POINTS: usize = 8_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -86,18 +91,22 @@ pub struct AuthState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FindParams {
     /// PDF 页码，1 起算。省略时查询所有有批注的页。
-    #[schemars(length(min = 1, max = 300))]
+    #[schemars(length(min = 1, max = MAX_PAGE))]
     pub pages: Option<Vec<u16>>,
     #[serde(rename = "type")]
     pub kind: Option<AnnotationType>,
     /// 在文字便签、高亮选中文本和高亮评语中搜索，忽略大小写。
-    #[schemars(length(min = 1, max = 200))]
+    #[schemars(length(min = 1, max = MAX_KEYWORD_LENGTH))]
     pub keyword: Option<String>,
-    /// 默认值为 10。
-    #[schemars(range(min = 1, max = 50))]
+    /// 本次最多返回的批注数。
+    #[schemars(default = "default_list_limit", range(min = 1, max = MAX_LIST_LIMIT))]
     pub limit: Option<usize>,
     /// 从上一页结果的 nextOffset 继续，默认值为 0。
     pub offset: Option<usize>,
+}
+
+fn default_list_limit() -> Option<usize> {
+    Some(DEFAULT_LIST_LIMIT)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -105,7 +114,7 @@ pub struct FindParams {
 pub struct GetParams {
     pub id: Uuid,
     /// 已知时可提供 PDF 页码，缩小查找范围。
-    #[schemars(range(min = 1, max = 300))]
+    #[schemars(range(min = 1, max = MAX_PAGE))]
     pub page_number: Option<u16>,
 }
 
@@ -113,7 +122,7 @@ pub struct GetParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateParams<P> {
     /// PDF 页码（1 起算）。现有教材的正文 p.1 对应 PDF 第 10 页。
-    #[schemars(range(min = 1, max = 300))]
+    #[schemars(range(min = 1, max = MAX_PAGE))]
     pub page_number: u16,
     /// CSS 颜色，例如 #f59e0b。省略时使用后端的类型默认色。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,13 +151,13 @@ pub struct Rect {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Highlight {
     /// PDF 页面上的高亮矩形，使用 0 到 1 的归一化坐标，原点是左上角。
-    #[schemars(length(min = 1, max = 200))]
+    #[schemars(length(min = 1, max = MAX_HIGHLIGHT_RECTS))]
     pub rects: Vec<Rect>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 4000))]
+    #[schemars(length(max = MAX_ANNOTATION_TEXT_LENGTH))]
     pub selected_text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(max = 4000))]
+    #[schemars(length(max = MAX_ANNOTATION_TEXT_LENGTH))]
     pub comment: Option<String>,
 }
 
@@ -156,7 +165,7 @@ pub struct Highlight {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Freehand {
     /// 由 [x, y] 组成的笔迹点；坐标从 PDF 左上角起算，范围 0 到 1。
-    #[schemars(length(min = 2, max = 2000))]
+    #[schemars(length(min = 2, max = MAX_FREEHAND_POINTS))]
     pub points: Vec<[f64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 0.002, max = 0.08))]
@@ -187,7 +196,7 @@ pub struct TextNote {
     /// 从 PDF 顶边起算的比例，范围 0 到 1。
     #[schemars(range(min = 0.0, max = 1.0))]
     pub y: f64,
-    #[schemars(length(min = 1, max = 4000))]
+    #[schemars(length(min = 1, max = MAX_ANNOTATION_TEXT_LENGTH))]
     pub content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 0.08, max = 0.85))]
@@ -237,7 +246,7 @@ pub struct DeleteParams {
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClearPageParams {
-    #[schemars(range(min = 1, max = 300))]
+    #[schemars(range(min = 1, max = MAX_PAGE))]
     pub page_number: u16,
     /// 只有老师明确要求删除该 PDF 页的全部批注时才传 true。
     pub confirm: bool,

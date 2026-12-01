@@ -12,8 +12,9 @@ use serde_json::{Value, json};
 use crate::{
     backend::{Backend, Error},
     models::{
-        AnnotationType, ClearPageParams, CreateParams, DeleteParams, FindParams, Freehand,
-        GetParams, Highlight, MAX_LIST_LIMIT, MAX_PAGE, TextNote, UpdateParams,
+        AnnotationType, ClearPageParams, CreateParams, DEFAULT_LIST_LIMIT, DeleteParams,
+        FindParams, Freehand, GetParams, Highlight, MAX_KEYWORD_LENGTH, MAX_LIST_LIMIT, MAX_PAGE,
+        TextNote, UpdateParams,
     },
 };
 
@@ -134,23 +135,22 @@ impl TeacherNotes {
     async fn find(&self, input: FindParams) -> Result<Value, Error> {
         if let Some(pages) = &input.pages {
             if pages.is_empty() || pages.len() > usize::from(MAX_PAGE) {
-                return Err(Error::Input("pages 必须包含 1 到 300 个 PDF 页码"));
+                return Err(Error::Input("pages 必须包含 1 到 1000 个 PDF 页码"));
             }
             for &page in pages {
                 validate_page(page)?;
             }
         }
-        let limit = input.limit.unwrap_or(10);
+        let limit = input.limit.unwrap_or(DEFAULT_LIST_LIMIT);
         if !(1..=MAX_LIST_LIMIT).contains(&limit) {
-            return Err(Error::Input("limit 必须介于 1 和 50"));
+            return Err(Error::Input("limit 必须介于 1 和 200"));
         }
-        let keyword = input.keyword.map(|keyword| keyword.trim().to_lowercase());
-        if keyword
-            .as_ref()
-            .is_some_and(|word| word.is_empty() || word.chars().count() > 200)
+        let keyword = input.keyword.as_deref().map(str::trim);
+        if keyword.is_some_and(|word| word.is_empty() || word.chars().count() > MAX_KEYWORD_LENGTH)
         {
-            return Err(Error::Input("关键词长度必须介于 1 和 200 个字符"));
+            return Err(Error::Input("关键词长度必须介于 1 和 1000 个字符"));
         }
+        let keyword = keyword.map(str::to_lowercase);
         let mut data = self.backend.page_items(input.pages).await?;
         data.items.retain(|item| {
             input.kind.is_none_or(|kind| item.kind == kind)
@@ -352,7 +352,7 @@ impl TeacherNotes {
 
 fn validate_page(page: u16) -> Result<(), Error> {
     if !(1..=MAX_PAGE).contains(&page) {
-        return Err(Error::Input("PDF 页码必须介于 1 和 300"));
+        return Err(Error::Input("PDF 页码必须介于 1 和 1000"));
     }
     Ok(())
 }

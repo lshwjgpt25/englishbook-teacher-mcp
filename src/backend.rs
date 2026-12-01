@@ -12,6 +12,8 @@ use crate::models::{
     Annotation, AnnotationType, AuthState, CreateParams, Item, PageItems, Summary, UpdateParams,
 };
 
+const MAX_UNDO_HISTORY: usize = 100;
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("{0}")]
@@ -250,7 +252,7 @@ impl Backend {
             .authorized(&mut session, Method::POST, "api/annotations", Some(&body))
             .await?;
         let Item { item } = response_json(res).await?;
-        if session.created.len() == 25 {
+        if session.created.len() == MAX_UNDO_HISTORY {
             session.created.remove(0);
         }
         session.created.push((item.id, item.page_number));
@@ -415,8 +417,8 @@ fn backend_url(raw: &str) -> anyhow::Result<Url> {
 fn http_client(base: &Url, cookies: bool) -> reqwest::Result<Client> {
     let builder = Client::builder()
         .cookie_store(cookies)
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(60))
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(180))
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never());
     if base.scheme() == "http" {

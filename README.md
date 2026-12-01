@@ -66,6 +66,10 @@ cargo build --release --locked
 
 `annotation_list` 可同时传入 `pages`、`type`、`keyword` 和 `limit`。只传关键词会搜索全书的便签内容、高亮文字和评语。根据返回的 `nextOffset` 继续查询即可。
 
+`limit` 默认 20，最大 200。可一次查询最多 1,000 个 PDF 页码，页码范围为 1 到 1,000，关键词最长 1,000 个字符。批注文字每个字段最多 16,000 个字符，每条高亮最多 1,000 个矩形，每条手绘最多 8,000 个坐标点。扩大后的页码和批注内容上限需要配套后端支持。
+
 `annotation_update` 可单独更新颜色或透明度。编辑文字或位置时，先用 `annotation_get` 获取 `payload`，修改目标字段，再提交完整的同类型 `payload`。
 
-`annotation_clear_page` 需要 `pageNumber` 和 `confirm: true`。撤销会删除本次会话中最近创建的一条批注；退出登录或关闭程序会清除撤销记录。JSON 导出保存的是后端返回的原生备份格式。
+`annotation_clear_page` 需要 `pageNumber` 和 `confirm: true`。本次会话最多保留最近 100 条创建记录，可从最近一条开始逐条撤销。退出登录或关闭程序会清除撤销记录。
+
+HTTP 连接超时为 20 秒，每次请求（含下载和 JSON 导出）的总超时为 180 秒。若 MCP 客户端设有单独的工具调用超时，也需要给大文件操作留足时间。
